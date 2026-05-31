@@ -1,0 +1,194 @@
+-- ============================================================
+-- FindIt — Lost & Found Management System
+-- Database : findit_db
+-- Import   : phpMyAdmin > Import tab > choose this file
+-- ============================================================
+
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+CREATE DATABASE IF NOT EXISTS findit_db
+    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE findit_db;
+
+-- ------------------------------------------------------------
+-- USERS
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS users (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(100)  NOT NULL,
+    email       VARCHAR(150)  NOT NULL UNIQUE,
+    password    VARCHAR(255)  NOT NULL,
+    role        ENUM('user','admin') NOT NULL DEFAULT 'user',
+    avatar      VARCHAR(255)  DEFAULT NULL,
+    is_active   TINYINT(1)    NOT NULL DEFAULT 1,
+    reset_token VARCHAR(64)   DEFAULT NULL,
+    reset_expiry DATETIME     DEFAULT NULL,
+    created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------------------
+-- ITEMS
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS items (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id       INT UNSIGNED NOT NULL,
+    type          ENUM('lost','found') NOT NULL,
+    status        ENUM('active','claimed','closed') NOT NULL DEFAULT 'active',
+    title         VARCHAR(200) NOT NULL,
+    category      ENUM('Electronics','Bags','IDs & Cards','Clothing','Accessories','Keys','Other') NOT NULL,
+    description   TEXT,
+    location      VARCHAR(255),
+    latitude      DECIMAL(10,7) DEFAULT NULL,
+    longitude     DECIMAL(10,7) DEFAULT NULL,
+    date_occurred DATE          NOT NULL,
+    is_flagged    TINYINT(1)    NOT NULL DEFAULT 0,
+    flag_reason   VARCHAR(255)  DEFAULT NULL,
+    created_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_type     (type),
+    INDEX idx_status   (status),
+    INDEX idx_category (category),
+    INDEX idx_user     (user_id),
+    FULLTEXT INDEX ft_search (title, description, location)
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------------------
+-- ITEM IMAGES
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS item_images (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    item_id    INT UNSIGNED NOT NULL,
+    filename   VARCHAR(255) NOT NULL,
+    is_primary TINYINT(1)   NOT NULL DEFAULT 0,
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE,
+    INDEX idx_item (item_id)
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------------------
+-- MATCHES
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS matches (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    lost_item_id  INT UNSIGNED NOT NULL,
+    found_item_id INT UNSIGNED NOT NULL,
+    score         DECIMAL(5,2) NOT NULL DEFAULT 0,
+    match_reasons VARCHAR(255) DEFAULT NULL,
+    status        ENUM('pending','accepted','dismissed') NOT NULL DEFAULT 'pending',
+    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (lost_item_id)  REFERENCES items(id) ON DELETE CASCADE,
+    FOREIGN KEY (found_item_id) REFERENCES items(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_pair (lost_item_id, found_item_id)
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------------------
+-- CLAIMS
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS claims (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    item_id     INT UNSIGNED NOT NULL,
+    claimant_id INT UNSIGNED NOT NULL,
+    description TEXT         NOT NULL,
+    proof_image VARCHAR(255) DEFAULT NULL,
+    status      ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    admin_note  TEXT         DEFAULT NULL,
+    reviewed_by INT UNSIGNED DEFAULT NULL,
+    reviewed_at DATETIME     DEFAULT NULL,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (item_id)     REFERENCES items(id) ON DELETE CASCADE,
+    FOREIGN KEY (claimant_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_item      (item_id),
+    INDEX idx_claimant  (claimant_id),
+    INDEX idx_status    (status)
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------------------
+-- MESSAGES
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS messages (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    sender_id   INT UNSIGNED NOT NULL,
+    receiver_id INT UNSIGNED NOT NULL,
+    item_id     INT UNSIGNED DEFAULT NULL,
+    body        TEXT         NOT NULL,
+    is_read     TINYINT(1)   NOT NULL DEFAULT 0,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (sender_id)   REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (item_id)     REFERENCES items(id) ON DELETE SET NULL,
+    INDEX idx_conversation (sender_id, receiver_id),
+    INDEX idx_receiver     (receiver_id)
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------------------
+-- NOTIFICATIONS
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS notifications (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id    INT UNSIGNED NOT NULL,
+    type       ENUM('match','claim_update','message','system') NOT NULL,
+    title      VARCHAR(200) NOT NULL,
+    body       TEXT         DEFAULT NULL,
+    link       VARCHAR(255) DEFAULT NULL,
+    is_read    TINYINT(1)   NOT NULL DEFAULT 0,
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_user   (user_id),
+    INDEX idx_unread (user_id, is_read)
+) ENGINE=InnoDB;
+
+SET FOREIGN_KEY_CHECKS = 1;
+
+-- ============================================================
+-- SAMPLE DATA  (password for all = "password")
+-- bcrypt hash of "password" with cost 10
+-- ============================================================
+INSERT INTO users (name, email, password, role) VALUES
+('Admin User',  'admin@findit.com',  '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'admin'),
+('Juan Santos', 'juan@findit.com',   '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'user'),
+('Maria Cruz',  'maria@findit.com',  '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'user'),
+('Ana Reyes',   'ana@findit.com',    '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'user'),
+('Ben Cruz',    'ben@findit.com',    '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'user');
+
+INSERT INTO items (user_id,type,status,title,category,description,location,latitude,longitude,date_occurred) VALUES
+(2,'lost', 'active', 'Black Nike Backpack',   'Bags',         'Large black Nike backpack with a small red keychain. Contains ASUS laptop, 2 blue notebooks labeled CS101, and a red water bottle with stickers.',   'SM City Olongapo Central, Olongapo City',        14.8288, 120.2825,'2026-05-04'),
+(3,'found','active', 'Large Black Bag',        'Bags',         'Found a large black bag near the SM food court. Has a laptop and some notebooks inside.',                                                            'SM City Olongapo Central Food Court, Olongapo City',       14.8286, 120.2827,'2026-05-04'),
+(2,'lost', 'active', 'iPhone 14 Pro',          'Electronics',  'Space gray iPhone 14 Pro with a blue silicone case. Has a cracked screen protector. Lock screen shows a dog photo.',                                'Olongapo City Hall, Rizal Avenue',               14.8279, 120.2834,'2026-05-03'),
+(4,'found','active', 'Samsung Phone Blue Case','Electronics',  'Found a Samsung Galaxy phone with a blue case near the parking area. Battery was dead when found.',                                                  'Robinsons Town Mall, Magsaysay Drive, Olongapo City',         14.8293, 120.2811,'2026-05-03'),
+(3,'lost', 'active', 'Student ID Card',        'IDs & Cards',  'Gordon College student ID card. Name: Maria Santos. Lost near the cafeteria.',                                                                              'Gordon College Campus, Olongapo City',           14.8255, 120.2890,'2026-05-02'),
+(5,'found','active', 'University ID Card',     'IDs & Cards',  'Found a university ID card on the floor near the library entrance. Photo visible on the card.',                                                     'Gordon College Library Entrance, Olongapo City',               14.8257, 120.2892,'2026-05-02'),
+(4,'lost', 'claimed','Silver Watch',            'Accessories',  'Casio Edifice silver analog watch, slight scratch on face, brown leather band. Sentimental value.',                                                'Rizal Triangle Park, Olongapo City',              14.8280, 120.2840,'2026-05-01'),
+(2,'found','active', 'Car Keys Bundle',         'Keys',         'Set of car keys with a Toyota keychain and two house keys on a ring. Found in SM City Olongapo parking basement B.',                                           'SM City Olongapo Central Parking B, Olongapo City',               14.8290, 120.2820,'2026-05-01'),
+(5,'lost', 'active', 'Pink Jansport Bag',       'Bags',         'Small pink Jansport backpack with flower patches. Contains school supplies and a pink pencil case.',                                               'Puregold Olongapo, Magsaysay Drive',                 14.8310, 120.2805,'2026-04-30'),
+(3,'found','active', 'Black Wallet',            'Accessories',  'Found a black leather bifold wallet. Contains some cash and what appears to be a university ID.',                                                  'Olongapo City Public Market, Rizal Avenue',           14.8298, 120.2855,'2026-04-30');
+
+-- Matches
+INSERT INTO matches (lost_item_id, found_item_id, score, match_reasons) VALUES
+(1, 2, 87.00, 'category,keyword,location'),
+(3, 4, 62.00, 'category,keyword'),
+(5, 6, 91.00, 'category,keyword,location');
+
+-- Claims
+INSERT INTO claims (item_id, claimant_id, description, status) VALUES
+(2, 2, 'The bag contains my ASUS laptop with a blue sticker on the lid, 2 blue notebooks with CS101 written on them, and a red insulated water bottle with cartoon stickers.', 'pending'),
+(4, 2, 'My iPhone 14 Pro in a blue case. The lock screen has a photo of my golden retriever named Benji.', 'pending'),
+(7, 4, 'My Casio Edifice watch bought as a graduation gift. Has my initials AR engraved on the back clasp.', 'approved');
+
+-- Messages
+INSERT INTO messages (sender_id, receiver_id, item_id, body, created_at) VALUES
+(3, 2, 1, 'Hi! I think I found your backpack near the SM Olongapo food court. Large black Nike bag?', '2026-05-04 14:14:00'),
+(2, 3, 1, 'Yes! Does it have a red keychain attached?',                                       '2026-05-04 14:16:00'),
+(3, 2, 1, 'Yes it does! And there is a laptop and some notebooks inside.',                     '2026-05-04 14:18:00'),
+(2, 3, 1, 'That is definitely mine! Where can I pick it up?',                                 '2026-05-04 14:20:00'),
+(3, 2, 1, 'I am at the SM City Olongapo Central customer service desk. You can come anytime today.',                    '2026-05-04 14:22:00');
+
+-- Notifications
+INSERT INTO notifications (user_id, type, title, body, link) VALUES
+(2, 'match',        'New match for your backpack!',  '87% confidence — a found bag matches your report.', '#'),
+(2, 'claim_update', 'Claim submitted',                'Your claim for iPhone 14 Pro is under review.',     '#'),
+(3, 'match',        'Match found for Lost Bag',       '87% match with a lost backpack report.',            '#'),
+(5, 'match',        '91% match on Student ID',        'A found ID card closely matches your lost report.', '#');

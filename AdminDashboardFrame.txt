@@ -1,0 +1,103 @@
+package com.findit.admin;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.SwingWorker;
+import javax.swing.table.DefaultTableModel;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.util.Map;
+
+public class AdminDashboardFrame extends JFrame {
+
+    private final AuthService authService;
+    private final AdminUser user;
+    private final DefaultTableModel statsModel = new DefaultTableModel(new String[]{"Metric", "Count"}, 0);
+    private final JLabel welcomeLabel = new JLabel();
+
+    public AdminDashboardFrame(AuthService authService, AdminUser user) {
+        super("FindIt — Admin Dashboard");
+        this.authService = authService;
+        this.user = user;
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setMinimumSize(new Dimension(520, 420));
+        setLocationRelativeTo(null);
+        buildUi();
+        loadStats();
+    }
+
+    private void buildUi() {
+        JPanel root = new JPanel(new BorderLayout(12, 12));
+        root.setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
+        root.setBackground(Color.WHITE);
+
+        welcomeLabel.setText("Welcome, " + user.name() + " (" + user.email() + ")");
+        welcomeLabel.setFont(welcomeLabel.getFont().deriveFont(Font.BOLD, 16f));
+        welcomeLabel.setForeground(new Color(30, 64, 120));
+
+        JLabel roleBadge = new JLabel("  ADMIN  ");
+        roleBadge.setOpaque(true);
+        roleBadge.setBackground(new Color(220, 252, 231));
+        roleBadge.setForeground(new Color(22, 101, 52));
+        roleBadge.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+
+        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        top.setOpaque(false);
+        top.add(welcomeLabel);
+        top.add(roleBadge);
+
+        JTable table = new JTable(statsModel);
+        table.setRowHeight(28);
+        table.getColumnModel().getColumn(1).setMaxWidth(120);
+        JScrollPane scroll = new JScrollPane(table);
+        scroll.setBorder(BorderFactory.createTitledBorder("System overview"));
+
+        JButton refresh = new JButton("Refresh");
+        refresh.addActionListener(e -> loadStats());
+
+        JButton logout = new JButton("Log out");
+        logout.addActionListener(e -> {
+            dispose();
+            new AdminLoginFrame().setVisible(true);
+        });
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        actions.setOpaque(false);
+        actions.add(refresh);
+        actions.add(logout);
+
+        root.add(top, BorderLayout.NORTH);
+        root.add(scroll, BorderLayout.CENTER);
+        root.add(actions, BorderLayout.SOUTH);
+        setContentPane(root);
+    }
+
+    private void loadStats() {
+        new SwingWorker<Map<String, Integer>, Void>() {
+            @Override
+            protected Map<String, Integer> doInBackground() throws Exception {
+                return authService.fetchDashboardStats();
+            }
+
+            @Override
+            protected void done() {
+                statsModel.setRowCount(0);
+                try {
+                    for (Map.Entry<String, Integer> entry : get().entrySet()) {
+                        statsModel.addRow(new Object[]{entry.getKey(), entry.getValue()});
+                    }
+                } catch (Exception ex) {
+                    statsModel.addRow(new Object[]{"Error loading stats", ex.getMessage()});
+                }
+            }
+        }.execute();
+    }
+}

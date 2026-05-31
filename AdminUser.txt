@@ -1,0 +1,38 @@
+package com.findit.admin;
+
+public final class AdminUser {
+
+    private final int id;
+    private final String name;
+    private final String email;
+    private final String role;
+    private final String avatar;
+
+    public AdminUser(int id, String name, String email, String role, String avatar) {
+        this.id = id;
+        this.name = name;
+        this.email = email;
+        this.role = role;
+        this.avatar = avatar;
+    }
+
+    public int id() {
+        return id;
+    }
+
+    public String name() {
+        return name;
+    }
+
+    public String email() {
+        return email;
+    }
+
+    public String role() {
+        return role;
+    }
+
+    public String avatar() {
+        return avatar;
+    }
+}

@@ -1,0 +1,45 @@
+package com.findit.admin;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Properties;
+
+public final class DatabaseConfig {
+
+    private final String host;
+    private final int port;
+    private final String database;
+    private final String user;
+    private final String password;
+
+    public DatabaseConfig() {
+        Properties props = new Properties();
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("database.properties")) {
+            if (in == null) {
+                throw new IllegalStateException("database.properties not found on classpath");
+            }
+            props.load(in);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not load database.properties", e);
+        }
+
+        host = props.getProperty("db.host", "localhost");
+        port = Integer.parseInt(props.getProperty("db.port", "3306"));
+        database = props.getProperty("db.name", "findit_db");
+        user = props.getProperty("db.user", "root");
+        password = props.getProperty("db.password", "");
+    }
+
+    public String jdbcUrl() {
+        return "jdbc:mysql://" + host + ":" + port + "/" + database
+                + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+    }
+
+    public String user() {
+        return user;
+    }
+
+    public String password() {
+        return password;
+    }
+}

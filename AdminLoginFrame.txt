@@ -1,0 +1,177 @@
+package com.findit.admin;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JPasswordField;
+import javax.swing.JTextField;
+import javax.swing.SwingWorker;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.sql.SQLException;
+
+public class AdminLoginFrame extends JFrame {
+
+    private final AuthService authService = new AuthService(new DatabaseConfig());
+    private final JTextField emailField = new JTextField(24);
+    private final JPasswordField passwordField = new JPasswordField(24);
+    private final JButton loginButton = new JButton("Sign in");
+    private final JLabel statusLabel = new JLabel(" ");
+
+    public AdminLoginFrame() {
+        super("FindIt — Admin Login");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setMinimumSize(new Dimension(440, 380));
+        setLocationRelativeTo(null);
+        buildUi();
+        testDatabaseOnStartup();
+    }
+
+    private void buildUi() {
+        JPanel root = new JPanel(new BorderLayout(0, 0));
+        root.setBackground(Color.WHITE);
+        root.setBorder(BorderFactory.createEmptyBorder(28, 32, 28, 32));
+
+        JLabel title = new JLabel("FindIt Admin");
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
+        title.setForeground(new Color(30, 64, 120));
+
+        JLabel subtitle = new JLabel("Sign in with your administrator account");
+        subtitle.setForeground(new Color(100, 116, 139));
+        subtitle.setBorder(BorderFactory.createEmptyBorder(4, 0, 20, 0));
+
+        JPanel header = new JPanel(new BorderLayout());
+        header.setOpaque(false);
+        header.add(title, BorderLayout.NORTH);
+        header.add(subtitle, BorderLayout.CENTER);
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setOpaque(false);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.anchor = GridBagConstraints.WEST;
+        gbc.insets = new Insets(0, 0, 6, 0);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1;
+
+        form.add(label("Email"), gbc);
+        gbc.gridy++;
+        gbc.insets = new Insets(0, 0, 14, 0);
+        emailField.setToolTipText("e.g. admin@findit.com");
+        form.add(emailField, gbc);
+
+        gbc.gridy++;
+        gbc.insets = new Insets(0, 0, 6, 0);
+        form.add(label("Password"), gbc);
+        gbc.gridy++;
+        gbc.insets = new Insets(0, 0, 18, 0);
+        form.add(passwordField, gbc);
+
+        gbc.gridy++;
+        gbc.insets = new Insets(0, 0, 8, 0);
+        loginButton.setBackground(new Color(22, 101, 52));
+        loginButton.setForeground(Color.WHITE);
+        loginButton.setFocusPainted(false);
+        loginButton.setOpaque(true);
+        loginButton.setBorderPainted(false);
+        loginButton.addActionListener(e -> attemptLogin());
+        getRootPane().setDefaultButton(loginButton);
+        form.add(loginButton, gbc);
+
+        statusLabel.setForeground(new Color(185, 28, 28));
+        statusLabel.setFont(statusLabel.getFont().deriveFont(12f));
+        gbc.gridy++;
+        gbc.insets = new Insets(8, 0, 0, 0);
+        form.add(statusLabel, gbc);
+
+        JLabel hint = new JLabel("<html><small>Default: admin@findit.com / password (run sql/seed_admin.sql)</small></html>");
+        hint.setForeground(new Color(148, 163, 184));
+
+        root.add(header, BorderLayout.NORTH);
+        root.add(form, BorderLayout.CENTER);
+        root.add(hint, BorderLayout.SOUTH);
+        setContentPane(root);
+    }
+
+    private static JLabel label(String text) {
+        JLabel l = new JLabel(text);
+        l.setFont(l.getFont().deriveFont(Font.BOLD, 12f));
+        return l;
+    }
+
+    private void testDatabaseOnStartup() {
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                authService.testConnection();
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    statusLabel.setForeground(new Color(22, 101, 52));
+                    statusLabel.setText("Connected to database.");
+                } catch (Exception ex) {
+                    statusLabel.setForeground(new Color(185, 28, 28));
+                    statusLabel.setText("Database unavailable. Start MySQL and import findit_database.sql.");
+                }
+            }
+        }.execute();
+    }
+
+    private void attemptLogin() {
+        String email = emailField.getText();
+        char[] passwordChars = passwordField.getPassword();
+        String password = new String(passwordChars);
+
+        setBusy(true);
+        statusLabel.setForeground(new Color(100, 116, 139));
+        statusLabel.setText("Signing in…");
+
+        new SwingWorker<AdminUser, Void>() {
+            @Override
+            protected AdminUser doInBackground() throws Exception {
+                try {
+                    return authService.login(email, password).orElse(null);
+                } finally {
+                    passwordField.setText("");
+                }
+            }
+
+            @Override
+            protected void done() {
+                setBusy(false);
+                try {
+                    AdminUser user = get();
+                    if (user != null) {
+                        dispose();
+                        new AdminDashboardFrame(authService, user).setVisible(true);
+                        return;
+                    }
+                    statusLabel.setForeground(new Color(185, 28, 28));
+                    statusLabel.setText("Invalid email or password.");
+                } catch (Exception ex) {
+                    statusLabel.setForeground(new Color(185, 28, 28));
+                    Throwable c = ex.getCause() != null ? ex.getCause() : ex;
+                    statusLabel.setText(c.getMessage() != null ? c.getMessage() : "Login failed.");
+                }
+            }
+        }.execute();
+    }
+
+    private void setBusy(boolean busy) {
+        loginButton.setEnabled(!busy);
+        emailField.setEnabled(!busy);
+        passwordField.setEnabled(!busy);
+    }
+}

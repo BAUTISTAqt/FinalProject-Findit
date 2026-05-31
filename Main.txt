@@ -1,0 +1,34 @@
+package com.findit.admin;
+
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+
+/**
+ * Admin-only login. Regular users must run {@code com.findit.app.Main} in the findit-java project.
+ */
+public final class Main {
+
+    private Main() {}
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+                } catch (Exception ignored) {
+                }
+                JOptionPane.showMessageDialog(null,
+                        "<html><b>Admin-only app</b><br><br>"
+                                + "To sign in as a <b>regular user</b> (e.g. pabautista0@gmail.com):<br>"
+                                + "1. Open folder <b>findit-java</b> in VS Code<br>"
+                                + "2. Run <b>com.findit.app.Main</b> (F5 → FindIt Desktop)<br><br>"
+                                + "This window is for <b>admin@findit.com</b> only.",
+                        "FindIt — Choose the right app",
+                        JOptionPane.INFORMATION_MESSAGE);
+                new AdminLoginFrame().setVisible(true);
+            }
+        });
+    }
+}

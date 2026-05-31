@@ -1,0 +1,94 @@
+package com.findit.admin;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+
+public final class AuthService {
+
+    private final DatabaseConfig config;
+
+    public AuthService(DatabaseConfig config) {
+        this.config = config;
+    }
+
+    public Optional<AdminUser> login(String email, String plainPassword)
+            throws SQLException, AuthException {
+        String normalized = email == null ? "" : email.trim().toLowerCase();
+        if (normalized.isEmpty() || plainPassword == null || plainPassword.isEmpty()) {
+            return Optional.empty();
+        }
+
+        try (Connection conn = openConnection();
+             PreparedStatement stmt = conn.prepareStatement(
+                     "SELECT id, name, email, password, role, avatar, is_active FROM users WHERE email = ?")) {
+            stmt.setString(1, normalized);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                if (rs.getInt("is_active") != 1) {
+                    throw new AuthException("Your account has been suspended.");
+                }
+                String hash = rs.getString("password");
+                if (!PasswordUtil.verify(plainPassword, hash)) {
+                    throw new AuthException("Wrong password. For user accounts run findit-java (com.findit.app.Main).");
+                }
+                if (!"admin".equalsIgnoreCase(rs.getString("role"))) {
+                    throw new AuthException(
+                            "This app is admin-only. Open findit-java and run com.findit.app.Main for user login.");
+                }
+                return Optional.of(new AdminUser(
+                        rs.getInt("id"),
+                        rs.getString("name"),
+                        rs.getString("email"),
+                        rs.getString("role"),
+                        rs.getString("avatar")
+                ));
+            }
+        }
+    }
+
+    public Map<String, Integer> fetchDashboardStats() throws SQLException {
+        Map<String, String> queries = new LinkedHashMap<>();
+        queries.put("Total items", "SELECT COUNT(*) FROM items");
+        queries.put("Lost items", "SELECT COUNT(*) FROM items WHERE type='lost'");
+        queries.put("Found items", "SELECT COUNT(*) FROM items WHERE type='found'");
+        queries.put("Active users", "SELECT COUNT(*) FROM users WHERE is_active=1");
+        queries.put("Pending claims", "SELECT COUNT(*) FROM claims WHERE status='pending'");
+        queries.put("Flagged items", "SELECT COUNT(*) FROM items WHERE is_flagged=1");
+
+        Map<String, Integer> stats = new LinkedHashMap<>();
+        try (Connection conn = openConnection()) {
+            for (Map.Entry<String, String> entry : queries.entrySet()) {
+                try (java.sql.Statement stmt = conn.createStatement();
+                     ResultSet rs = stmt.executeQuery(entry.getValue())) {
+                    rs.next();
+                    stats.put(entry.getKey(), rs.getInt(1));
+                }
+            }
+        }
+        return stats;
+    }
+
+    public void testConnection() throws SQLException {
+        try (Connection conn = openConnection()) {
+            conn.isValid(3);
+        }
+    }
+
+    private Connection openConnection() throws SQLException {
+        return DriverManager.getConnection(config.jdbcUrl(), config.user(), config.password());
+    }
+
+    public static class AuthException extends Exception {
+        public AuthException(String message) {
+            super(message);
+        }
+    }
+}
